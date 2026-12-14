@@ -26,11 +26,14 @@ const GradeShader = { uniforms: { tDiffuse: { value: null }, sat: { value: 1.12 
 import { VEHICLES, WX } from './data.js';
 
 export const QUALITY = {
-  low: { shadows: false, pr: 1, tuft: 0.25, far: 700 },
-  medium: { shadows: true, shadowSize: 1024, pr: 1.25, tuft: 0.6 },
-  high: { shadows: true, shadowSize: 2048, pr: 2, tuft: 1 },
-  ultra: { shadows: true, shadowSize: 2048, pr: 2, tuft: 1, post: true },
+  low: { shadows: false, pr: 1, tuft: 0.25, far: 700, minRs: 0.5 },
+  medium: { shadows: true, shadowSize: 1024, pr: 1, tuft: 0.6, far: 1500, minRs: 0.55, shEvery: 2 },
+  high: { shadows: true, shadowSize: 2048, pr: 1.5, tuft: 1, minRs: 0.6, shEvery: 2 },
+  ultra: { shadows: true, shadowSize: 2048, pr: 1.5, tuft: 1, post: true, minRs: 0.6 },
 };
+// 'auto' starts on High and steps itself down a tier when a stage could not hold its frame rate even at reduced resolution
+const TIERS = ['low', 'medium', 'high'];
+export const tierOf = (settings) => { if (settings.quality !== 'auto') return QUALITY[settings.quality] ? settings.quality : 'medium'; return TIERS.includes(settings.autoTier) ? settings.autoTier : 'high'; };
 const _white = new THREE.Color(0xffffff);
 const _dustBrk = new THREE.Color(0x3a3026);
 export const fmtTime = (t) => { if (t == null || !isFinite(t)) return '--:--.--'; const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); };
@@ -78,7 +81,7 @@ export class Game {
     addEventListener('resize', () => this.resize()); this.last = 0; this.raf = 0; this.loop = this.loop.bind(this);
     this.buildHud(); this.resize();
   }
-  resize() { const Q = QUALITY[this.settings.quality] || QUALITY.medium; const w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Q.pr)); this.renderer.setSize(w, h, false); if (this.composer) { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h); this.grade.uniforms.res.value.set(1 / (w * this.renderer.getPixelRatio()), 1 / (h * this.renderer.getPixelRatio())); } this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
+  resize() { const Q = QUALITY[tierOf(this.settings)]; const w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, Q.pr) * (this.rs || 1)); this.renderer.setSize(w, h, false); if (this.composer) { this.composer.setPixelRatio(this.renderer.getPixelRatio()); this.composer.setSize(w, h); this.grade.uniforms.res.value.set(1 / (w * this.renderer.getPixelRatio()), 1 / (h * this.renderer.getPixelRatio())); } this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); }
   buildHud() {
     const h = document.createElement('div'); h.id = 'hud'; h.innerHTML = `
       <div class="h-tl"><div id="hStage"></div><div id="hTime">0:00.00</div><div id="hPen"></div><div id="hGap"></div><div id="hWind" style="display:none;font-size:13px;font-weight:700;letter-spacing:.06em;margin-top:4px;text-shadow:0 1px 3px #000"></div></div>
@@ -103,7 +106,7 @@ export class Game {
 
   // cfg: {stage, veh, setup, crew, mode:'tt'|'h2h', rivals:[{crew,veh,setup,pace}], ghost, onFinish, onPause, demo}
   load(cfg) {
-    this.unload(); this.cfg = cfg; this.camera.clearViewOffset(); this.camera.rotation.order = 'XYZ'; const stage = cfg.stage, world = WORLDS[stage.world]; const Q = Object.assign({}, QUALITY[this.settings.quality] || QUALITY.medium);
+    this.unload(); this.cfg = cfg; this.camera.clearViewOffset(); this.camera.rotation.order = 'XYZ'; const stage = cfg.stage, world = WORLDS[stage.world]; const Q = Object.assign({}, QUALITY[tierOf(this.settings)]); this.Q = Q; this.rs = this.rs || 1; this.rsHold = 0; this.ftA = 16; this.rsT = -3; this.slowAcc = 0; this.runT = 0;
     this.usePost = !!Q.post;
     if (Q.post && !this.composer) { const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }); const c = this.composer = new EffectComposer(this.renderer, rt);
       this.rp = new RenderPass(new THREE.Scene(), this.camera); this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.3, 0.6, 2.2); this.grade = new ShaderPass(GradeShader); c.addPass(this.rp); c.addPass(this.bloom); c.addPass(this.grade); c.addPass(new OutputPass()); }
@@ -130,7 +133,7 @@ export class Game {
     (cfg.rivals || []).forEach((rv, i) => {
       const P = effParams(rv.veh, rv.setup, rv.crew); const WQ = WX[tr.wxT] || {}, pace = rv.pace * (0.985 + R() * 0.03) * (WQ.fogAbs ? 0.965 : 1) * (WQ.hail || WQ.sleet ? 0.98 : 1); const prof = speedProfile(tr, P, pace);
       const r = { cfg: rv, P, prof, pace, time: prof.time * 1.06 + (R() < 0.12 ? 2 + R() * 6 : 0), finished: false, fin: 0 };
-      if (h2h) { const row = Math.floor(i / 2) + 1, lat = (i % 2 ? -1 : 1) * tr.hw * 0.42; r.st = mkState(tr, P, tr.startI + row * 3, lat); r.lat = lat * 0.6; r.car = buildVehicle(rv.veh, rv.setup, rv.crew, { lights }); r.car.root.rotation.order = 'YXZ'; S.scene.add(r.car.root); this.place(r.car, r.st, P, 0); }
+      if (h2h) { const row = Math.floor(i / 2) + 1, lat = (i % 2 ? -1 : 1) * tr.hw * 0.42; r.st = mkState(tr, P, tr.startI + row * 3, lat); r.lat = lat * 0.6; r.car = buildVehicle(rv.veh, rv.setup, rv.crew, { lights, lite: true }); r.car.root.rotation.order = 'YXZ'; S.scene.add(r.car.root); this.place(r.car, r.st, P, 0); }
       this.rivals.push(r);
     });
     // ghost
@@ -151,7 +154,7 @@ export class Game {
     if (this.audio && !cfg.demo) this.audio.ambient(S.night, S.W);
     this.last = performance.now(); if (!this.manual) { cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(this.loop); }
   }
-  unload() { cancelAnimationFrame(this.raf); if (this.S) { this.S.dispose(); this.S = null; } this.state = 'idle'; if (this.hud) this.hud.style.display = 'none'; if (this.fxEl) this.fxEl.style.display = 'none'; this.input.captureKeys = false; if (this.audio) this.audio.stopRace(); try { speechSynthesis.cancel(); } catch (e) { /* none */ } }
+  unload() { cancelAnimationFrame(this.raf); if (this.S && this.autoTierStep() && this.onTier) this.onTier(); if (this.S) { this.S.dispose(); this.S = null; } this.state = 'idle'; if (this.hud) this.hud.style.display = 'none'; if (this.fxEl) this.fxEl.style.display = 'none'; this.input.captureKeys = false; if (this.audio) this.audio.stopRace(); try { speechSynthesis.cancel(); } catch (e) { /* none */ } }
   drawMapBase() {
     const tr = this.tr, c = document.createElement('canvas'); c.width = 150; c.height = 230; const g = c.getContext('2d');
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i <= tr.finishI; i++) { x0 = Math.min(x0, tr.px[i]); x1 = Math.max(x1, tr.px[i]); z0 = Math.min(z0, tr.pz[i]); z1 = Math.max(z1, tr.pz[i]); }
@@ -219,7 +222,7 @@ export class Game {
     if (car.amber) car.amber.emissiveIntensity = Math.sin(t * 9) > 0.3 ? 6 : 0.3;
     for (const r of this.rivals) if (r.car) { const o = dark > 0.25 ? 0.9 : 0; for (const g of r.car.glowF) g.material.opacity = o; for (const g of r.car.glowR) { g.material.opacity = o * (r.st.brakeOn ? 1 : 0.4); g.scale.setScalar(r.st.brakeOn ? 0.75 : 0.45); } r.car.lamp.emissiveIntensity = o ? 4 : 0.4; r.car.tail.emissiveIntensity = r.st.brakeOn ? 6 : 0.5; if (r.car.amber) r.car.amber.emissiveIntensity = Math.sin(t * 9 + r.st.x) > 0.3 ? 6 : 0.3; }
     // grounded contact shadow
-    for (const c of [{ car, st }, ...this.rivals.filter(r => r.car)]) { const sh = c.car.shadow, h = Math.max(0, c.st.y - (c.st.hg ?? c.st.y)); if (sh) { sh.position.y = 0.04 - h; sh.material.opacity = clamp(0.85 - h * 0.25, 0.15, 0.85); } }
+    for (const c of [{ car, st }, ...this.rivals.filter(r => r.car)]) { const sh = c.car.shadow, h = Math.max(0, c.st.y - (c.st.hg ?? c.st.y)); if (sh) { sh.position.y = 0.07 - h; sh.material.opacity = clamp(0.85 - h * 0.25, 0.15, 0.85); } }
     // exposure, bloom and grade follow time of day and weather
     const W = S.W, wd = (1 - (W.dim || 1)) * this.wxK, prog = S.setProgress(clamp(st.s / this.tr.len, 0, 1)), tod = cfg.stage.tod;
     this.expo += (S.tod.exp * (1 + 0.4 * wd) * (0.75 + 0.25 * prog) - this.expo) * Math.min(1, dt * 0.8); this.renderer.toneMappingExposure = this.expo;
@@ -540,8 +543,8 @@ export class Game {
       if (E.Escape || E.KeyP || pe[1] || pe[9]) { this.phEl.style.display = 'none'; this.state = 'paused'; this.hud.style.display = 'block'; this.fxEl.style.display = 'block'; this.camInit = false; this.cfg.onPause(); }
       this.input.edge = {}; return; }
     if (this.state === 'paused' || this.state === 'idle' || !this.S) return;
-    if (this.slowT > 0) this.slowT -= dt; this.tick(this.slowT > 0 ? dt * 0.35 : dt); if (this.S) this.draw();
-    if (this.state === 'racing') { this.fpsN = (this.fpsN || 0) + 1; this.fpsT = (this.fpsT || 0) + dt; if (this.fpsT > 5) { if (this.fpsN / this.fpsT < 27 && !this.slowTold && this.onSlow) { this.slowTold = true; this.onSlow(); } this.fpsN = this.fpsT = 0; } }
+    if (this.slowT > 0) this.slowT -= dt; this.tick(this.slowT > 0 ? dt * 0.35 : dt); if (this.S) { this.draw(); this.adapt(dt * 1000); }
+    if (this.state === 'racing') { this.fpsN = (this.fpsN || 0) + 1; this.fpsT = (this.fpsT || 0) + dt; if (this.fpsT > 5) { if (this.fpsN / this.fpsT < 27 && !this.slowTold && this.onSlow && this.rs <= (this.Q.minRs || 0.5) + 0.01) { this.slowTold = true; this.onSlow(); } this.fpsN = this.fpsT = 0; } }
   }
   showroom(veh, setup, crew, side = 1) {
     cancelAnimationFrame(this.raf); if (this.S) { this.S.dispose(); this.S = null; } this.hud.style.display = 'none'; this.input.captureKeys = false; if (this.audio) this.audio.stopRace();
@@ -562,7 +565,13 @@ export class Game {
       const hm = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 10), new THREE.MeshPhysicalMaterial({ color: i ? crew.c1 : crew.c2, roughness: 0.25, clearcoat: 1 })); hm.position.set(0, -0.32, 0.1); f.userData.armR.el.add(hm); f.userData.armR.sh.rotation.z = -0.3; sr.scene.add(f); sr.people.push(f); });
     this.renderer.shadowMap.enabled = true; this.renderer.toneMappingExposure = 0.55; this.state = 'showroom'; this.last = performance.now(); if (!this.manual) this.raf = requestAnimationFrame(this.loop);
   }
-  draw() { if (this.usePost) this.composer.render(); else this.renderer.render(this.S.scene, this.camera); }
+  draw() { const sm = this.renderer.shadowMap, ev = this.Q && this.Q.shEvery; if (ev && sm.enabled) { sm.autoUpdate = false; if (this.frame % ev === 0 || this.manual) sm.needsUpdate = true; } else sm.autoUpdate = true;
+    if (this.usePost) this.composer.render(); else this.renderer.render(this.S.scene, this.camera); }
+  // performance: hold the frame rate by trading resolution, checked about once a second
+  adapt(ms) { if (this.manual || this.state !== 'racing') return; this.ftA += (Math.min(ms, 100) - this.ftA) * 0.06; this.rsT += ms / 1000; this.runT += ms / 1000; if (this.rsHold > 0) this.rsHold -= ms / 1000; if (this.rsT < 1.2) return; this.rsT = 0;
+    const Q = this.Q, min = Q.minRs || 0.5; let rs = this.rs; if (this.ftA > 21 && rs > min) { rs = Math.max(min, rs - (this.ftA > 30 ? 0.2 : 0.1)); this.rsHold = 20; } else if (this.ftA < 17.6 && rs < 1 && this.rsHold <= 0) { rs = Math.min(1, rs + 0.1); this.rsHold = 8; }
+    if (this.ftA > 24 && this.rs <= min + 0.01) this.slowAcc += 1.2; if (rs !== this.rs) { this.rs = rs; this.resize(); this.ftA = 17; } }
+  autoTierStep() { const s = this.settings; if (s.quality !== 'auto' || this.runT < 15) return false; if (this.slowAcc / this.runT > 0.5) { const i = TIERS.indexOf(tierOf(s)); if (i > 0) { s.autoTier = TIERS[i - 1]; this.rs = 1; return true; } } return false; }
   // test helper: advance simulated time with the autopilot and render one frame
   debugAdvance(sec) { if (this.state === 'showroom') { this.loop(performance.now()); cancelAnimationFrame(this.raf); return; } this.autoDrive = true; const n = Math.round(sec * 60); for (let i = 0; i < n; i++) { if (this.state === 'idle') break; this.tick(1 / 60); } this.draw(); }
 }

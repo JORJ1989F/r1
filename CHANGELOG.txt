@@ -789,3 +789,19 @@ UPDATE 9 - 100 IMPROVEMENTS TO WEATHER (41 WEATHER TYPES IN TOTAL)
  98 Tyre suggestion for the chosen weather
  99 "Surprise me" weather button
 100 Championship and daily stages now draw from the new weather types, by climate
+
+=====================================================================
+UPDATE 10 - PERFORMANCE
+=====================================================================
+  1 New "Auto" graphics setting, now the default (existing saves are switched to it once)
+  2 Auto holds the frame rate by lowering render resolution in steps, and raises it again when there is headroom
+  3 If a stage still cannot hold its frame rate at the lowest resolution, Auto drops one detail tier for the next stage
+  4 Resolution cap lowered from 2x to 1.5x on High and Cinematic, and to 1x on Medium (the biggest cost on high-DPI screens)
+  5 Every vehicle's static parts are merged by material: far fewer draw calls per vehicle
+  6 Rival vehicles use a lighter build (no cockpit, underbody or wheel detail)
+  7 Sun shadows refresh every second frame on Medium and High
+  8 Trackside officials are hidden beyond 140 m and no longer render into the shadow map
+  9 Medium now limits fog distance to 1500 m
+ 10 Fix: the contact shadow under each vehicle could sink below the road surface, which made vehicles look like they were hovering
+Measured in the test browser on the same head-to-head start: 3610 draw calls before, 1557 after.
+Not measured: real frame rates on real graphics hardware.
