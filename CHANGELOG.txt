@@ -818,5 +818,5 @@ UPDATE 11 - PERFORMANCE, SECOND PASS
   5 Fog closes in earlier on Low and Medium to cover the shorter draw distance
   6 Shadows refresh every third frame on Medium
   7 Shaders are compiled during loading instead of on the first frame of the stage
-Measured in the test browser on a Scotland time trial frame: about 2.1 million triangles before the two performance updates, about 0.85 million on Auto now.
+Measured in the test browser on the same head-to-head start frame: 3610 draw calls and 2.03 million triangles before the two performance updates, 1450 draw calls and 1.31 million triangles on Auto now.
 Not measured: real frame rates on real graphics hardware.
