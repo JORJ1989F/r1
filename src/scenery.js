@@ -160,6 +160,7 @@ function floraGeo(t, v, world) {
 }
 
 // ---------- main scene builder
+const THIN = new Set(['heather', 'bush', 'pebble', 'rock', 'flower', 'pine', 'reed', 'stump', 'grass', 'fern', 'cactus', 'palm', 'tree', 'shrub', 'scrub']);
 export function buildScene(tr, Q, renderer) {
   const world = tr.world, stage = tr.stage, tod = TOD[stage.tod], night = !!tod.night, wxT = tr.wxT, W = WX[wxT] || WX.clear, wx = W.wet === 2 ? 'snow' : W.wet === 1 ? 'rain' : wxT, GR = world.ground;
   const scene = new THREE.Scene(); const disposables = [];
@@ -260,7 +261,7 @@ export function buildScene(tr, Q, renderer) {
   const SWAY = { oak: 1, sakura: 1, maple: 1, acacia: 1, gum: 1, birch: 1, pine: 1, spruce: 1, palm: 1, bush: 1, heather: 1, fern: 1, deadtree: 1, reed: 1, flower: 1, golfflag: 1 };
   const tuftGeo = (() => { const a = new THREE.PlaneGeometry(0.9, 0.55); a.translate(0, 0.27, 0); const g = mergeGeometries([a, a.clone().rotateY(Math.PI / 2), a.clone().rotateY(Math.PI), a.clone().rotateY(-Math.PI / 2)]); const nr = g.attributes.normal; for (let i = 0; i < nr.count; i++) nr.setXYZ(i, 0, 1, 0); return g; })();
   const geos = {}, groups = new Map(); const R2 = rng(seed + 99);
-  for (const p of tr.props) { if (p.t === 'arch' || p.t === 'pole' || p.t === 'fan' || !p.t) continue; if (p.t === 'tuft' && R2() > Q.tuft) continue; const key = p.t + '|' + (p.v === undefined || p.t === 'fan' ? '' : p.v) + '|' + Math.floor(p.si / CH); let a = groups.get(key); if (!a) groups.set(key, a = []); a.push(p); }
+  for (const p of tr.props) { if (p.t === 'arch' || p.t === 'pole' || p.t === 'fan' || !p.t) continue; if (p.t === 'tuft' && R2() > Q.tuft) continue; if (!(p.r > 0) && Q.dens < 1 && THIN.has(p.t) && R2() > Q.dens) continue; const key = p.t + '|' + (p.v === undefined || p.t === 'fan' ? '' : p.v) + '|' + Math.floor(p.si / CH); let a = groups.get(key); if (!a) groups.set(key, a = []); a.push(p); }
   const d4 = new THREE.Object3D(), tc = new THREE.Color(), dryC = new THREE.Color(0xb8a860); const chunkList = [];
   const TREE = { oak: 1, sakura: 1, maple: 1, acacia: 1, gum: 1, birch: 1, pine: 1, spruce: 1, palm: 1, deadtree: 1 };
   const FANC = [0xd62828, 0x2b6cb0, 0xfcbf49, 0x2a9d8f, 0xeeeeee, 0xf77f00, 0x7b2cbf, 0x333333];

@@ -26,14 +26,14 @@ const GradeShader = { uniforms: { tDiffuse: { value: null }, sat: { value: 1.12 
 import { VEHICLES, WX } from './data.js';
 
 export const QUALITY = {
-  low: { shadows: false, pr: 1, tuft: 0.25, far: 700, minRs: 0.5 },
-  medium: { shadows: true, shadowSize: 1024, pr: 1, tuft: 0.6, far: 1500, minRs: 0.55, shEvery: 2 },
-  high: { shadows: true, shadowSize: 2048, pr: 1.5, tuft: 1, minRs: 0.6, shEvery: 2 },
-  ultra: { shadows: true, shadowSize: 2048, pr: 1.5, tuft: 1, post: true, minRs: 0.6 },
+  low: { shadows: false, pr: 1, tuft: 0.2, dens: 0.3, far: 300, dd: 230, minRs: 0.45 },
+  medium: { shadows: true, shadowSize: 1024, pr: 1, tuft: 0.5, dens: 0.55, far: 520, dd: 380, minRs: 0.5, shEvery: 3 },
+  high: { shadows: true, shadowSize: 2048, pr: 1.5, tuft: 0.8, dens: 0.85, dd: 650, minRs: 0.6, shEvery: 2 },
+  ultra: { shadows: true, shadowSize: 2048, pr: 1.5, tuft: 1, dens: 1, dd: 950, post: true, minRs: 0.6 },
 };
 // 'auto' starts on High and steps itself down a tier when a stage could not hold its frame rate even at reduced resolution
 const TIERS = ['low', 'medium', 'high'];
-export const tierOf = (settings) => { if (settings.quality !== 'auto') return QUALITY[settings.quality] ? settings.quality : 'medium'; return TIERS.includes(settings.autoTier) ? settings.autoTier : 'high'; };
+export const tierOf = (settings) => { if (settings.quality !== 'auto') return QUALITY[settings.quality] ? settings.quality : 'medium'; return TIERS.includes(settings.autoTier) ? settings.autoTier : 'medium'; };
 const _white = new THREE.Color(0xffffff);
 const _dustBrk = new THREE.Color(0x3a3026);
 export const fmtTime = (t) => { if (t == null || !isFinite(t)) return '--:--.--'; const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(2); };
@@ -147,6 +147,8 @@ export class Game {
     this.drawMapBase();
     { const stops = [], fI = tr.finishI; let a = 0; for (let i = 1; i <= fI; i++) if (i === fI || tr.ss[i] !== tr.ss[a]) { const c = '#' + new THREE.Color(SURF[tr.surfNames[tr.ss[a]]].dust[0]).multiplyScalar(0.55).getHexString(); stops.push(`${c} ${(a / fI * 100).toFixed(1)}%`, `${c} ${(i / fI * 100).toFixed(1)}%`); a = i; } $('hProg').style.background = `linear-gradient(90deg, ${stops.join(',')})`;
       const c = document.createElement('canvas'); c.width = 520; c.height = 30; const g = c.getContext('2d'); let lo = 1e9, hi = -1e9; for (let i = 0; i <= fI; i++) { lo = Math.min(lo, tr.h[i]); hi = Math.max(hi, tr.h[i]); } g.fillStyle = 'rgba(255,255,255,.22)'; g.beginPath(); g.moveTo(0, 30); for (let x = 0; x <= 520; x += 2) g.lineTo(x, 27 - (tr.h[Math.floor(x / 520 * fI)] - lo) / Math.max(4, hi - lo) * 24); g.lineTo(520, 30); g.fill(); this.profBase = c; this.profLo = lo; this.profHi = hi; } this.hud.style.display = cfg.demo ? 'none' : 'block'; this.place(this.car, this.st, this.P, 0);
+    this.chunks = S.scene.children.filter(o => o.isInstancedMesh && o.visible); for (const o of this.chunks) { if (!o.boundingSphere) o.computeBoundingSphere(); o.boundingSphere.center.applyMatrix4(o.matrixWorld); } this.lastReal = 0; this.slowN = 0;
+    try { this.renderer.compile(S.scene, this.camera); } catch (e) { }
     this.state = 'countdown'; this.input.captureKeys = true; this.lastCd = 4;
     if (cfg.demo) { this.state = 'racing'; this.cd = 0; }
     if (this.audio && !cfg.demo) this.audio.startRace(cfg.veh, stage);
@@ -543,7 +545,7 @@ export class Game {
       if (E.Escape || E.KeyP || pe[1] || pe[9]) { this.phEl.style.display = 'none'; this.state = 'paused'; this.hud.style.display = 'block'; this.fxEl.style.display = 'block'; this.camInit = false; this.cfg.onPause(); }
       this.input.edge = {}; return; }
     if (this.state === 'paused' || this.state === 'idle' || !this.S) return;
-    if (this.slowT > 0) this.slowT -= dt; this.tick(this.slowT > 0 ? dt * 0.35 : dt); if (this.S) { this.draw(); this.adapt(dt * 1000); }
+    if (this.slowT > 0) this.slowT -= dt; this.tick(this.slowT > 0 ? dt * 0.35 : dt); if (this.S) { if (this.frame % 6 === 0) this.cull(); this.draw(); this.adapt(Math.min(100, now - (this.lastReal || now))); this.lastReal = now; }
     if (this.state === 'racing') { this.fpsN = (this.fpsN || 0) + 1; this.fpsT = (this.fpsT || 0) + dt; if (this.fpsT > 5) { if (this.fpsN / this.fpsT < 27 && !this.slowTold && this.onSlow && this.rs <= (this.Q.minRs || 0.5) + 0.01) { this.slowTold = true; this.onSlow(); } this.fpsN = this.fpsT = 0; } }
   }
   showroom(veh, setup, crew, side = 1) {
@@ -568,10 +570,16 @@ export class Game {
   draw() { const sm = this.renderer.shadowMap, ev = this.Q && this.Q.shEvery; if (ev && sm.enabled) { sm.autoUpdate = false; if (this.frame % ev === 0 || this.manual) sm.needsUpdate = true; } else sm.autoUpdate = true;
     if (this.usePost) this.composer.render(); else this.renderer.render(this.S.scene, this.camera); }
   // performance: hold the frame rate by trading resolution, checked about once a second
-  adapt(ms) { if (this.manual || this.state !== 'racing') return; this.ftA += (Math.min(ms, 100) - this.ftA) * 0.06; this.rsT += ms / 1000; this.runT += ms / 1000; if (this.rsHold > 0) this.rsHold -= ms / 1000; if (this.rsT < 1.2) return; this.rsT = 0;
-    const Q = this.Q, min = Q.minRs || 0.5; let rs = this.rs; if (this.ftA > 21 && rs > min) { rs = Math.max(min, rs - (this.ftA > 30 ? 0.2 : 0.1)); this.rsHold = 20; } else if (this.ftA < 17.6 && rs < 1 && this.rsHold <= 0) { rs = Math.min(1, rs + 0.1); this.rsHold = 8; }
-    if (this.ftA > 24 && this.rs <= min + 0.01) this.slowAcc += 1.2; if (rs !== this.rs) { this.rs = rs; this.resize(); this.ftA = 17; } }
+  adapt(ms) { if (this.manual || (this.state !== 'racing' && this.state !== 'countdown')) return; this.ftA += (Math.min(ms, 100) - this.ftA) * 0.12; this.rsT += ms / 1000; this.runT += ms / 1000; if (this.rsHold > 0) this.rsHold -= ms / 1000; if (this.rsT < 0.8) return; this.rsT = 0;
+    const Q = this.Q, min = Q.minRs || 0.5; let rs = this.rs; if (this.ftA > 21 && rs > min) { rs = this.ftA > 40 ? min : Math.max(min, rs - (this.ftA > 28 ? 0.2 : 0.1)); this.rsHold = 20; } else if (this.ftA < 17.6 && rs < 1 && this.rsHold <= 0) { rs = Math.min(1, rs + 0.1); this.rsHold = 8; }
+    if (this.ftA > 26 && this.rs <= min + 0.01) { this.slowAcc += 0.8; this.slowN = (this.slowN || 0) + 1; if (this.slowN >= 3 && this.settings.quality === 'auto') { this.slowN = 0; const i2 = TIERS.indexOf(tierOf(this.settings)); if (i2 > 0) { this.settings.autoTier = TIERS[i2 - 1]; this.applyLive(); if (this.onTier) this.onTier(); } } } else this.slowN = 0;
+    if (rs !== this.rs) { this.rs = rs; this.resize(); this.ftA = 17; } }
+  // switch detail tier in the middle of a stage: shadows, post-processing, draw distance, resolution
+  applyLive() { const Q = Object.assign({}, QUALITY[tierOf(this.settings)]), S = this.S; if (!S) return; this.Q = Q; this.usePost = !!Q.post && !!this.composer; const sh = !!Q.shadows; if (this.renderer.shadowMap.enabled !== sh) { this.renderer.shadowMap.enabled = sh; S.sun.castShadow = sh; S.scene.traverse(o => { if (o.material) { if (Array.isArray(o.material)) o.material.forEach(m => m.needsUpdate = true); else o.material.needsUpdate = true; } }); }
+    if (Q.far) { S.scene.fog.far = Math.min(S.scene.fog.far, Q.far); S.scene.fog.near = Math.min(S.scene.fog.near, Q.far * 0.4); } this.rs = 1; this.ftA = 17; this.rsT = -1; this.resize(); }
+  // draw distance: scenery chunks beyond it are skipped entirely
+  cull() { const ch = this.chunks; if (!ch) return; const c = this.camera.position, dd = this.Q.dd || 650; for (let i = 0; i < ch.length; i++) { const o = ch[i], b = o.boundingSphere, dx = b.center.x - c.x, dz = b.center.z - c.z; o.visible = Math.sqrt(dx * dx + dz * dz) - b.radius < dd; } }
   autoTierStep() { const s = this.settings; if (s.quality !== 'auto' || this.runT < 15) return false; if (this.slowAcc / this.runT > 0.5) { const i = TIERS.indexOf(tierOf(s)); if (i > 0) { s.autoTier = TIERS[i - 1]; this.rs = 1; return true; } } return false; }
   // test helper: advance simulated time with the autopilot and render one frame
-  debugAdvance(sec) { if (this.state === 'showroom') { this.loop(performance.now()); cancelAnimationFrame(this.raf); return; } this.autoDrive = true; const n = Math.round(sec * 60); for (let i = 0; i < n; i++) { if (this.state === 'idle') break; this.tick(1 / 60); } this.draw(); }
+  debugAdvance(sec) { if (this.state === 'showroom') { this.loop(performance.now()); cancelAnimationFrame(this.raf); return; } this.autoDrive = true; const n = Math.round(sec * 60); for (let i = 0; i < n; i++) { if (this.state === 'idle') break; this.tick(1 / 60); } this.cull(); this.draw(); }
 }

@@ -18,7 +18,7 @@ export function initUI(game, input, settings, q) {
   let mem = null; const store = { get() { try { return localStorage.getItem(KEY); } catch (e) { return mem; } }, set(v) { try { localStorage.setItem(KEY, v); } catch (e) { mem = v; } } };
   const fresh = () => ({ v: 1, crew: null, credits: 2500, current: 'golfcart', garage: {}, tires: ['turf'], best: {}, ghosts: {}, champ: null, titles: 0, settings: {}, stats: { races: 0, wins: 0 } });
   let save = fresh(); try { const s = JSON.parse(store.get() || 'null'); if (s && s.v === 1) save = Object.assign(fresh(), s); } catch (e) { /* fresh */ }
-  Object.assign(settings, save.settings); if (!settings.perfV2) { settings.perfV2 = true; settings.quality = 'auto'; settings.autoTier = 'high'; } input.rumbleOn = settings.rumble !== false;
+  Object.assign(settings, save.settings); if (!settings.perfV3) { settings.perfV3 = true; settings.quality = 'auto'; settings.autoTier = 'medium'; } input.rumbleOn = settings.rumble !== false;
   const persist = () => { save.settings = settings; try { store.set(JSON.stringify(save)); } catch (e) { save.ghosts = {}; try { store.set(JSON.stringify(save)); } catch (e2) { /* full */ } } };
   const gar = (id) => { let g = save.garage[id]; if (!g) { const v = VEHICLES.find(x => x.id === id); g = save.garage[id] = { owned: v.price === 0, setup: DEFAULT_SETUP(), lv: { engine: 0, suspension: 0, brakes: 0, weight: 0, nitro: 0 }, cos: [] }; const c = crew(); g.setup.paint = c ? Math.max(0, PAINTS.indexOf(c.c1)) : VEHICLES.indexOf(v) % PAINTS.length; g.setup.num = 1 + (VEHICLES.indexOf(v) * 7 + 6) % 99; if (v.pd !== undefined) { g.setup.paint = v.pd; g.setup.accent = (v.pd + 7) % PAINTS.length; } } return g; };
   const crew = () => CREWS.find(c => c.id === save.crew) || null;
