@@ -45,7 +45,7 @@ export function mkState(tr, P, i, lat = 0) {
 export function setDamage(st, d) { st.dp = [d, d, d, d]; st.damage = d; }
 export function resetToRoad(st, tr) {
   const i = clamp(st.lastRoadI - 4, 2, tr.n - 3);
-  st.x = tr.px[i]; st.z = tr.pz[i]; st.y = tr.h[i] + 0.1; st.yaw = tr.th[i]; st.vx = st.vz = st.vy = 0; st.yawRate = 0; st.steer = 0; st.hint = i; st.air = false; st.needReset = false; st.stuckT = 0; st.pitch = st.roll = 0; st.gear = 0;
+  st.inited = false; st.x = tr.px[i]; st.z = tr.pz[i]; st.y = tr.h[i] + 0.1; st.yaw = tr.th[i]; st.vx = st.vz = st.vy = 0; st.yawRate = 0; st.steer = 0; st.hint = i; st.air = false; st.needReset = false; st.stuckT = 0; st.pitch = st.roll = 0; st.gear = 0;
 }
 function hurt(st, P, amt, kind, dirF) {
   amt = amt * 2.2 / P.tough; const d = st.dp, sp = P.spare ? 0.6 : 1, before = d[3];
@@ -61,6 +61,7 @@ function hurt(st, P, amt, kind, dirF) {
 const N0 = {}, N1 = {}, HS = [0, 0, 0, 0];
 const G = 9.81;
 export function step(st, tr, P, inp, dt) {
+  if (!(dt > 0)) return;
   let sy = Math.sin(st.yaw), cy = Math.cos(st.yaw);
   let vf = st.vx * sy + st.vz * cy, vl = -st.vx * cy + st.vz * sy;
   const nr = tr.nearest(st.x, st.z, st.hint, N0);
@@ -95,6 +96,7 @@ export function step(st, tr, P, inp, dt) {
   }
   const hg = (hF + hR) * 0.5, slopeF = (hF - hR) / P.L, slopeR = (hRt - hLt) / P.W;
   for (let q = 0; q < 4; q++) st.wh[q] = clamp(HS[q] - (hg + (q < 2 ? hl : -hl) * slopeF - (q % 2 ? hwd : -hwd) * slopeR), -0.1, 0.1);
+  if (!st.inited) { st.inited = true; st.y = hg; st.vy = 0; } // settle on the ground at the start and after a reset, no hop
   st.hg = hg; const depth = tr.waterLevel - hg, inWater = depth > 0.12; st.inWater = inWater;
   if (depth > 0.9) st.needReset = true;
   // vertical

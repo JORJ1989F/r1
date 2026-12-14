@@ -533,7 +533,7 @@ export class Game {
   }
   loop(now) {
     this.raf = requestAnimationFrame(this.loop);
-    const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
+    const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000)); this.last = now; if (window.__dtLog) window.__dtLog.push(dt);
     if (this.state === 'showroom') { const sr = this.sr, w = innerWidth, h = innerHeight, tt = now * 0.001; sr.car.root.rotation.y += dt * 0.45; [...sr.car.figs, ...(sr.people || [])].forEach((f, i) => { const U = f.userData; U.chest.scale.y = 1 + Math.sin(tt * 1.6 + i) * 0.02; U.head.rotation.y = Math.sin(tt * 0.5 + i * 2) * 0.4; if (i >= sr.car.figs.length && i % 2) U.armL.sh.rotation.x = -2.5 + Math.sin(tt * 6) * 0.25; }); const c = this.camera; c.fov = 40; c.setViewOffset(w, h, w * 0.2 * sr.side, 0, w, h); sr.zoom += (1 - sr.zoom) * Math.min(1, dt * 3); c.up.set(0, 1, 0); c.position.set(0, 1.7 * sr.zoom, 6.4 * sr.zoom); c.rotation.order = 'XYZ'; c.lookAt(0, 0.85, 0); this.renderer.render(sr.scene, c); return; }
     if (this.state === 'photo' && this.S) { const k = this.input.k, E = this.input.edge, pe = this.input.pollPad(), g = pe.g, p = this.ph, st = this.st, cam = this.camera, ax = g && Math.abs(g.axes[0]) > 0.2 ? g.axes[0] : 0, ay = g && Math.abs(g.axes[1]) > 0.2 ? g.axes[1] : 0, bt = (i) => g && g.buttons[i] ? g.buttons[i].value : 0;
       p.a += ((k.ArrowLeft || k.KeyA ? 1 : 0) - (k.ArrowRight || k.KeyD ? 1 : 0) - ax) * dt * 1.4; p.h = clamp(p.h + ((k.ArrowUp || k.KeyW ? 1 : 0) - (k.ArrowDown || k.KeyS ? 1 : 0) - ay) * dt * 4, 0.4, 40); p.r = clamp(p.r + ((k.KeyE ? 1 : 0) - (k.KeyQ ? 1 : 0) + bt(6) - bt(7)) * dt * 7, 2.5, 70);

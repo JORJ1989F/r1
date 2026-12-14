@@ -803,5 +803,7 @@ UPDATE 10 - PERFORMANCE
   8 Trackside officials are hidden beyond 140 m and no longer render into the shadow map
   9 Medium now limits fog distance to 1500 m
  10 Fix: the contact shadow under each vehicle could sink below the road surface, which made vehicles look like they were hovering
+ 11 Fix: on the first frame after a slow stage load the frame time could come out negative, which threw the vehicle off the start line and up into the air ("starts on the ground then floats up"). Frame time is now clamped and the physics ignores a non-positive step
+ 12 Fix: vehicles no longer hop at the start line or after a reset
 Measured in the test browser on the same head-to-head start: 3610 draw calls before, 1557 after.
 Not measured: real frame rates on real graphics hardware.
